@@ -3,24 +3,22 @@ package com.battleship.game;
 import com.battleship.exception.AlreadyAttackedException;
 import com.battleship.exception.InvalidPlacementException;
 import com.battleship.model.AttackOutcome;
+import com.battleship.model.AttackResult;
 import com.battleship.model.Coordinate;
 import com.battleship.model.Difficulty;
 import com.battleship.model.Orientation;
 import com.battleship.model.ShipType;
 import com.battleship.player.ComputerPlayer;
 import com.battleship.player.HumanPlayer;
+import com.battleship.player.NetworkPlayer;
 import com.battleship.player.Player;
 import com.battleship.strategy.RandomShipPlacementStrategy;
 import com.battleship.strategy.ShipPlacementStrategy;
 
-/**
- * Core Battleship game engine coordinating two Player instances, fleet setup,
- * turn transitions, win detection, and final score calculation.
- */
 public class Game {
 
     private final Player humanPlayer;
-    private final Player computerPlayer;
+    private Player opponentPlayer;
     private final ShipPlacementStrategy autoPlacementStrategy;
 
     private Difficulty difficulty;
@@ -29,6 +27,10 @@ public class Game {
     private Player winner;
     private String statusMessage;
 
+    private boolean onlineMode = false;
+    private boolean localFleetConfirmed = false;
+    private boolean remoteFleetConfirmed = false;
+
     public Game() {
         this(Difficulty.MEDIUM);
     }
@@ -36,7 +38,7 @@ public class Game {
     public Game(Difficulty difficulty) {
         this.difficulty = difficulty;
         this.humanPlayer = new HumanPlayer("Admiral (You)");
-        this.computerPlayer = new ComputerPlayer("Deep Strike AI", difficulty);
+        this.opponentPlayer = new ComputerPlayer("Deep Strike level:", difficulty);
         this.autoPlacementStrategy = new RandomShipPlacementStrategy();
         this.state = GameState.HOME;
         this.humanTurn = true;
@@ -53,11 +55,11 @@ public class Game {
     }
 
     public Player getComputerPlayer() {
-        return computerPlayer;
+        return opponentPlayer;
     }
 
     public ComputerPlayer getComputerPlayerTyped() {
-        return (ComputerPlayer) computerPlayer;
+        return (ComputerPlayer) opponentPlayer;
     }
 
     public Difficulty getDifficulty() {
@@ -66,7 +68,9 @@ public class Game {
 
     public void setDifficulty(Difficulty difficulty) {
         this.difficulty = difficulty;
-        getComputerPlayerTyped().setDifficulty(difficulty);
+        if (opponentPlayer instanceof ComputerPlayer cp) {
+            cp.setDifficulty(difficulty);
+        }
     }
 
     public GameState getState() {
@@ -85,12 +89,51 @@ public class Game {
         return statusMessage;
     }
 
-    /**
-     * Prepares a new match and moves to the fleet placement phase.
-     */
+    // --- Online Mode Helpers ---
+
+    public void enableOnlineMode(boolean isHost) {
+        this.onlineMode = true;
+        this.opponentPlayer = new NetworkPlayer("Remote Commander");
+        beginPlacementPhase();
+        this.humanTurn = isHost;
+    }
+
+    public void disableOnlineMode() {
+        this.onlineMode = false;
+        this.opponentPlayer = new ComputerPlayer("Deep Strike Level: ", difficulty);
+    }
+
+    public boolean isOnlineMode() {
+        return onlineMode;
+    }
+
+    public void markLocalFleetReady() {
+        this.localFleetConfirmed = true;
+    }
+
+    public void markRemoteFleetReady() {
+        this.remoteFleetConfirmed = true;
+    }
+
+    public boolean areBothFleetsReady() {
+        return localFleetConfirmed && remoteFleetConfirmed;
+    }
+
+    public void startOnlineBattle() {
+        winner = null;
+        state = GameState.IN_PROGRESS;
+        statusMessage = humanTurn
+                ? "Battle stations! Click any enemy grid sector to fire."
+                : "Battle stations! Opponent fires first — stand by...";
+    }
+
+    // --- Placement Phase ---
+
     public void beginPlacementPhase() {
         humanPlayer.resetForNewGame();
-        computerPlayer.resetForNewGame();
+        opponentPlayer.resetForNewGame();
+        localFleetConfirmed = false;
+        remoteFleetConfirmed = false;
         winner = null;
         humanTurn = true;
         state = GameState.PLACEMENT;
@@ -122,9 +165,6 @@ public class Game {
         return humanPlayer.isFleetReady();
     }
 
-    /**
-     * Validates player fleet readiness, deploys computer ships, and starts combat.
-     */
     public void startBattle() throws InvalidPlacementException {
         if (!humanPlayer.isFleetReady()) {
             throw new InvalidPlacementException("All 5 ships must be placed before starting the battle.");
@@ -136,14 +176,13 @@ public class Game {
         statusMessage = "Battle stations! Click any enemy grid sector to fire.";
     }
 
-    /**
-     * Executes the human player's shot via polymorphic Player reference.
-     */
+    // --- Combat Phase ---
+
     public AttackOutcome performHumanAttack(Coordinate target) throws AlreadyAttackedException {
         ensureInProgressAndTurn(true);
 
         getHumanPlayerTyped().setPendingTarget(target);
-        AttackOutcome outcome = humanPlayer.executeAttack(computerPlayer);
+        AttackOutcome outcome = humanPlayer.executeAttack(opponentPlayer);
 
         if (outcome.isFleetDestroyed()) {
             winner = humanPlayer;
@@ -156,16 +195,13 @@ public class Game {
         return outcome;
     }
 
-    /**
-     * Executes the computer opponent's turn via polymorphic Player reference.
-     */
     public AttackOutcome performComputerAttack() throws AlreadyAttackedException {
         ensureInProgressAndTurn(false);
 
-        AttackOutcome outcome = computerPlayer.executeAttack(humanPlayer);
+        AttackOutcome outcome = opponentPlayer.executeAttack(humanPlayer);
 
         if (outcome.isFleetDestroyed()) {
-            winner = computerPlayer;
+            winner = opponentPlayer;
             state = GameState.GAME_OVER;
             statusMessage = "Our final vessel was sunk at " + outcome.getCoordinate().toNotation() + " — Defeat.";
         } else {
@@ -177,13 +213,49 @@ public class Game {
         return outcome;
     }
 
+    public AttackOutcome receiveRemoteAttack(Coordinate target) throws AlreadyAttackedException {
+        ensureInProgressAndTurn(false);
+        ((NetworkPlayer) opponentPlayer).setIncomingTarget(target);
+        AttackOutcome outcome = opponentPlayer.executeAttack(humanPlayer);
+
+        if (outcome.isFleetDestroyed()) {
+            winner = opponentPlayer;
+            state = GameState.GAME_OVER;
+            statusMessage = "Our final vessel was sunk at " + target.toNotation() + " — Defeat.";
+        } else {
+            humanTurn = true;
+            statusMessage = formatOutcomeMessage("Enemy fired at " + target.toNotation(), outcome);
+        }
+        return outcome;
+    }
+
+    public void applyRemoteAttackResult(Coordinate target, AttackResult result,
+                                        ShipType sunkShipType, boolean allShipsSunk) {
+        boolean isHit = (result == AttackResult.HIT || result == AttackResult.SUNK);
+        humanPlayer.recordRemoteShotResult(target, isHit);
+        opponentPlayer.getBoard().recordRemoteAttackOutcome(target, result, sunkShipType);
+
+        if (allShipsSunk) {
+            winner = humanPlayer;
+            state = GameState.GAME_OVER;
+            statusMessage = "Direct hit! Enemy fleet annihilated — Victory is yours!";
+        } else {
+            humanTurn = false;
+            statusMessage = switch (result) {
+                case MISS -> "You fired at " + target.toNotation() + " — MISS! Splash in open water.";
+                case HIT -> "You fired at " + target.toNotation() + " — DIRECT HIT!";
+                case SUNK -> "You fired at " + target.toNotation() + " — SUNK " + sunkShipType.getDisplayName().toUpperCase() + "!";
+            };
+        }
+    }
+
     private void ensureInProgressAndTurn(boolean expectedHumanTurn) {
         if (state != GameState.IN_PROGRESS) {
             throw new IllegalStateException("Cannot execute attack when game state is " + state);
         }
         if (humanTurn != expectedHumanTurn) {
             throw new IllegalStateException(
-                    expectedHumanTurn ? "It is currently the computer's turn." : "It is currently the player's turn."
+                    expectedHumanTurn ? "It is currently the opponent's turn." : "It is currently the player's turn."
             );
         }
     }
@@ -200,7 +272,7 @@ public class Game {
         int basePoints = humanPlayer.getHits() * 100;
         int accuracyBonus = (int) Math.round(humanPlayer.getAccuracyPercentage() * 10);
         int survivalBonus = humanPlayer.getFleet().getRemainingShipCount() * 250;
-        int difficultyMultiplier = switch (difficulty) {
+        int difficultyMultiplier = onlineMode ? 2 : switch (difficulty) {
             case EASY -> 1;
             case MEDIUM -> 2;
             case HARD -> 3;
@@ -221,9 +293,9 @@ public class Game {
                 humanPlayer.getMisses(),
                 humanPlayer.getAccuracyPercentage(),
                 humanPlayer.getFleet().getRemainingShipCount(),
-                computerPlayer.getHits(),
-                computerPlayer.getMisses(),
-                computerPlayer.getFleet().getRemainingShipCount(),
+                opponentPlayer.getHits(),
+                opponentPlayer.getMisses(),
+                opponentPlayer.getFleet().getRemainingShipCount(),
                 calculateScore()
         );
     }

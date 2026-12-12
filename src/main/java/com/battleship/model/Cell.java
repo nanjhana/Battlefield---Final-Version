@@ -17,6 +17,10 @@ public class Cell {
         this.ship = null;
     }
 
+    public void setState(CellState state) {
+    this.state = state;
+    }
+    
     public Coordinate getCoordinate() {
         return coordinate;
     }

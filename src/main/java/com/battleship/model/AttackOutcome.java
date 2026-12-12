@@ -3,7 +3,7 @@ package com.battleship.model;
 /**
  * Immutable result object returned after executing an attack on a board.
  */
-public final class AttackOutcome {
+public final class AttackOutcome{
 
     private final Coordinate coordinate;
     private final AttackResult result;

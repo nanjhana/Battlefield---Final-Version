@@ -10,6 +10,7 @@ import javax.swing.BoxLayout;
 import javax.swing.ImageIcon;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
@@ -27,15 +28,17 @@ import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridBagLayout;
+import java.awt.GridLayout;
 import java.awt.Image;
 import java.awt.RenderingHints;
+import java.net.InetAddress;
 import java.net.URL;
 import java.util.EnumMap;
 import java.util.Map;
 
 /**
  * Welcome / Home screen featuring an animated naval radar sweep background,
- * difficulty selector, instructions modal, and primary navigation actions.
+ * difficulty selector, online multiplayer actions, and instructions modal.
  */
 public class HomePanel extends JPanel {
 
@@ -114,7 +117,7 @@ public class HomePanel extends JPanel {
 
         card.add(Box.createVerticalStrut(24));
 
-        JLabel diffHeading = new JLabel("SELECT AI DIFFICULTY");
+        JLabel diffHeading = new JLabel("SELECT DIFFICULTY MODE");
         diffHeading.setFont(new Font("SansSerif", Font.BOLD, 12));
         diffHeading.setForeground(ThemeConstants.MUTED_TEXT);
         diffHeading.setAlignmentX(Component.CENTER_ALIGNMENT);
@@ -162,10 +165,44 @@ public class HomePanel extends JPanel {
         playButton.setFont(new Font("SansSerif", Font.BOLD, 16));
         playButton.setAlignmentX(Component.CENTER_ALIGNMENT);
         playButton.addActionListener(e -> {
+            game.disableOnlineMode();
             game.beginPlacementPhase();
             navigator.showPlacementScreen();
         });
         card.add(playButton);
+
+        card.add(Box.createVerticalStrut(12));
+
+        JPanel onlineRow = new JPanel(new GridLayout(1, 2, 10, 0));
+        onlineRow.setOpaque(false);
+        onlineRow.setPreferredSize(new Dimension(260, 42));
+        onlineRow.setMaximumSize(new Dimension(260, 42));
+        onlineRow.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        NavalButton hostBtn = new NavalButton("HOST ONLINE", ThemeConstants.OCEAN_BLUE, ThemeConstants.CYAN_DIM);
+        hostBtn.addActionListener(e -> {
+            try {
+                String ip = InetAddress.getLocalHost().getHostAddress();
+                ((BattleshipFrame) navigator).hostOnlineGame();
+                JOptionPane.showMessageDialog(this,
+                        "Hosting on IP: " + ip + " (Port 5050)\nWaiting for opponent to join...",
+                        "Host Online Match", JOptionPane.INFORMATION_MESSAGE);
+            } catch (Exception ex) {
+                ((BattleshipFrame) navigator).hostOnlineGame();
+            }
+        });
+
+        NavalButton joinBtn = new NavalButton("JOIN ONLINE", ThemeConstants.OCEAN_BLUE, ThemeConstants.CYAN_DIM);
+        joinBtn.addActionListener(e -> {
+            String ip = JOptionPane.showInputDialog(this, "Enter Host IP Address:", "127.0.0.1");
+            if (ip != null && !ip.isBlank()) {
+                ((BattleshipFrame) navigator).joinOnlineGame(ip.trim());
+            }
+        });
+
+        onlineRow.add(hostBtn);
+        onlineRow.add(joinBtn);
+        card.add(onlineRow);
 
         card.add(Box.createVerticalStrut(12));
 
@@ -245,10 +282,9 @@ public class HomePanel extends JPanel {
                    • You cannot fire at the same sector twice.
                    • Sink all 5 enemy vessels before your fleet is destroyed!
 
-                4. AI DIFFICULTY LEVELS
-                   • Easy: Random targeting across open sectors.
-                   • Medium: Hunt-and-target around confirmed hits.
-                   • Hard: Probability density heatmap with axis pursuit.
+                4. SOLO & ONLINE MODES
+                   • Easy / Medium / Hard: Single-player tactical campaign.
+                   • Host Online / Join Online: 2-player LAN/IP match on Port 5050.
                 """
         );
         textArea.setEditable(false);
@@ -288,7 +324,6 @@ public class HomePanel extends JPanel {
         int w = getWidth();
         int h = getHeight();
 
-        // Deep ocean gradient background
         GradientPaint bgGrad = new GradientPaint(
                 0, 0, new Color(5, 13, 28),
                 0, h, new Color(12, 34, 66)
@@ -296,7 +331,6 @@ public class HomePanel extends JPanel {
         g2.setPaint(bgGrad);
         g2.fillRect(0, 0, w, h);
 
-        // Subtle nautical chart grid
         g2.setColor(new Color(30, 74, 122, 42));
         for (int x = 0; x < w; x += 48) {
             g2.drawLine(x, 0, x, h);
@@ -305,7 +339,6 @@ public class HomePanel extends JPanel {
             g2.drawLine(0, y, w, y);
         }
 
-        // Animated sonar radar rings and sweep beam
         int cx = w / 2;
         int cy = h / 2;
         int maxRadius = Math.min(w, h) / 2 + 80;

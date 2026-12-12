@@ -51,14 +51,14 @@ class StrategyTest {
             Board targetBoard = new Board();
             new RandomShipPlacementStrategy(new Random(99L)).placeFleet(targetBoard);
 
-            ComputerPlayer ai = new ComputerPlayer("Test AI", difficulty);
+            ComputerPlayer ai = new ComputerPlayer("Test ", difficulty);
             Set<Coordinate> seenTargets = new HashSet<>();
 
             for (int turn = 0; turn < 100; turn++) {
                 AttackOutcome outcome = ai.executeAttack(targetBoard == null ? null : wrapBoardPlayer(targetBoard));
                 Coordinate fired = outcome.getCoordinate();
                 assertTrue(Coordinate.isValid(fired.getRow(), fired.getCol()));
-                assertTrue(seenTargets.add(fired), "AI repeated coordinate on " + difficulty + ": " + fired);
+                assertTrue(seenTargets.add(fired), "Repeated coordinate on " + difficulty + ": " + fired);
                 if (outcome.isFleetDestroyed()) {
                     break;
                 }
@@ -83,7 +83,7 @@ class StrategyTest {
         Coordinate nextTarget = strategy.selectTarget(board, history);
         int manhattanDistance = Math.abs(nextTarget.getRow() - hitCoord.getRow())
                 + Math.abs(nextTarget.getCol() - hitCoord.getCol());
-        assertEquals(1, manhattanDistance, "Medium AI should explore an orthogonal neighbor after a hit.");
+        assertEquals(1, manhattanDistance, "Medium mode should explore an orthogonal neighbor after a hit.");
     }
 
     @Test
@@ -108,7 +108,7 @@ class StrategyTest {
         Coordinate nextTarget = strategy.selectTarget(board, history);
         assertTrue(
                 nextTarget.equals(new Coordinate(5, 3)) || nextTarget.equals(new Coordinate(5, 6)),
-                "Hard AI should extend along row 5 after two horizontal hits, got: " + nextTarget
+                "Hard mode should extend along row 5 after two horizontal hits, got: " + nextTarget
         );
     }
 

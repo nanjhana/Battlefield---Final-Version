@@ -9,6 +9,8 @@ import com.battleship.model.Ship;
 import com.battleship.model.ShipType;
 import com.battleship.player.Player;
 import com.battleship.util.ThemeConstants;
+import com.battleship.model.AttackResult;
+import com.battleship.network.NetworkMessage;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -229,10 +231,10 @@ public class GamePanel extends JPanel {
 
     public void refreshForBattleStart() {
         stopTimers();
-        inputLocked = false;
+        inputLocked = game.isOnlineMode() && !game.isHumanTurn();
         playerGridPanel.setBoard(game.getHumanPlayer().getBoard());
         enemyGridPanel.setBoard(game.getComputerPlayer().getBoard());
-        enemyGridPanel.setInteractive(true);
+        enemyGridPanel.setInteractive(!inputLocked);
         refreshHUD();
     }
 
@@ -241,6 +243,20 @@ public class GamePanel extends JPanel {
             return;
         }
 
+        if (game.isOnlineMode()) {
+            if (game.getHumanPlayer().getAttackHistory().contains(target)) {
+                statusMessageLabel.setText("Sector " + target.toNotation() + " already targeted!");
+                statusMessageLabel.setForeground(ThemeConstants.WARNING_AMBER);
+                return;
+            }
+            inputLocked = true;
+            enemyGridPanel.setInteractive(false);
+            turnIndicatorLabel.setText("FIRING AT " + target.toNotation() + "...");
+            ((BattleshipFrame) navigator).sendNetworkMessage(
+                    new NetworkMessage(NetworkMessage.Type.FIRE, target)
+            );
+            return;
+        }
         try {
             AttackOutcome outcome = game.performHumanAttack(target);
             statusMessageLabel.setText(game.getStatusMessage());
@@ -312,7 +328,11 @@ public class GamePanel extends JPanel {
         Player human = game.getHumanPlayer();
         Player computer = game.getComputerPlayer();
 
-        difficultyBadgeLabel.setText("AI: " + game.getDifficulty().getLabel().toUpperCase());
+        if (game.isOnlineMode()) {
+            difficultyBadgeLabel.setText("ONLINE: 2P");
+        } else {
+            difficultyBadgeLabel.setText("MODE: " + game.getDifficulty().getLabel().toUpperCase());
+}
 
         if (game.getState() == GameState.GAME_OVER) {
             boolean humanWon = game.getWinner() == human;
@@ -372,6 +392,38 @@ public class GamePanel extends JPanel {
                         BorderFactory.createEmptyBorder(4, 4, 4, 4)
                 ));
             }
+        }
+    }
+    public void onRemoteFireReceived(Coordinate target) {
+        try {
+            AttackOutcome outcome = game.receiveRemoteAttack(target);
+            ShipType sunkType = outcome.getSunkShip() != null ? outcome.getSunkShip().getType() : null;
+
+            ((BattleshipFrame) navigator).sendNetworkMessage(new NetworkMessage(
+                    NetworkMessage.Type.ATTACK_RESULT,
+                    target,
+                    outcome.getResult(),
+                    sunkType,
+                    outcome.isFleetDestroyed()
+            ));
+
+            refreshHUD();
+            if (game.getState() == GameState.GAME_OVER) {
+                triggerGameOverTransition();
+            } else {
+                inputLocked = false;
+                enemyGridPanel.setInteractive(true);
+            }
+        } catch (AlreadyAttackedException ignored) {
+        }
+    }
+
+    public void onRemoteAttackResultReceived(Coordinate target, AttackResult result,
+                                             ShipType sunkType, boolean allSunk) {
+        game.applyRemoteAttackResult(target, result, sunkType, allSunk);
+        refreshHUD();
+        if (game.getState() == GameState.GAME_OVER) {
+            triggerGameOverTransition();
         }
     }
 }

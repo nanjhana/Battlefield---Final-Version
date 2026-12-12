@@ -23,6 +23,8 @@ public class Ship {
         this.orientation = Orientation.HORIZONTAL;
     }
 
+    private boolean forceSunk = false;
+
     public ShipType getType() {
         return type;
     }
@@ -86,12 +88,17 @@ public class Ship {
         return Math.max(0, type.getSize() - hitCoordinates.size());
     }
 
+    public void markAsSunk() {
+        this.forceSunk = true;
+    }
+
     public boolean isSunk() {
-        return isPlaced() && hitCoordinates.size() >= type.getSize();
+        return forceSunk || (isPlaced() && hitCoordinates.size() >= type.getSize());
     }
 
     public void reset() {
         coordinates.clear();
         hitCoordinates.clear();
+        forceSunk = false;
     }
 }

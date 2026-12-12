@@ -2,10 +2,13 @@ package com.battleship.ui;
 
 import com.battleship.game.Game;
 import com.battleship.model.Difficulty;
+import com.battleship.network.NetworkManager;
+import com.battleship.network.NetworkMessage;
 import com.battleship.util.ThemeConstants;
 
 import javax.swing.ImageIcon;
 import javax.swing.JFrame;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import java.awt.CardLayout;
 import java.awt.Dimension;
@@ -29,6 +32,8 @@ public class BattleshipFrame extends JFrame implements NavigableFrame {
     private final PlacementPanel placementPanel;
     private final GamePanel gamePanel;
     private final GameOverPanel gameOverPanel;
+
+    private NetworkManager networkManager;
 
     public BattleshipFrame() {
         super("BATTLESHIP: DEEP STRIKE — Naval Warfare");
@@ -60,6 +65,59 @@ public class BattleshipFrame extends JFrame implements NavigableFrame {
         pack();
         setLocationRelativeTo(null);
         showHomeScreen();
+    }
+
+    public void hostOnlineGame() {
+        initNetworkManager(true);
+        networkManager.startHost(5050);
+    }
+
+    public void joinOnlineGame(String hostIp) {
+        initNetworkManager(false);
+        networkManager.connectToHost(hostIp, 5050);
+    }
+
+    public void sendNetworkMessage(NetworkMessage msg) {
+        if (networkManager != null) {
+            networkManager.send(msg);
+        }
+    }
+
+    private void initNetworkManager(boolean isHost) {
+        if (networkManager != null) {
+            networkManager.close();
+        }
+        networkManager = new NetworkManager(
+                this::handleNetworkMessage,
+                () -> {
+                    game.enableOnlineMode(isHost);
+                    showPlacementScreen();
+                },
+                error -> JOptionPane.showMessageDialog(
+                        this, error, "Network Error", JOptionPane.ERROR_MESSAGE
+                )
+        );
+    }
+
+    private void handleNetworkMessage(NetworkMessage msg) {
+        switch (msg.getType()) {
+            case FLEET_READY -> {
+                game.markRemoteFleetReady();
+                if (game.areBothFleetsReady()) {
+                    game.startOnlineBattle();
+                    showGameScreen();
+                }
+            }
+            case FIRE -> gamePanel.onRemoteFireReceived(msg.getCoordinate());
+            case ATTACK_RESULT -> gamePanel.onRemoteAttackResultReceived(
+                    msg.getCoordinate(), msg.getOutcome(), msg.getSunkShipType(), msg.isAllShipsSunk()
+            );
+            case DISCONNECT -> {
+                JOptionPane.showMessageDialog(this, "Opponent disconnected.");
+                game.disableOnlineMode();
+                showHomeScreen();
+            }
+        }
     }
 
     @Override

@@ -36,6 +36,14 @@ public abstract class Player {
         return name;
     }
 
+    public void recordRemoteShotResult(Coordinate target, boolean isHit) {
+    attackHistory.add(target);
+    if (isHit) {
+        hits++;
+    } else {
+        misses++;
+    }
+    }
     public Board getBoard() {
         return board;
     }

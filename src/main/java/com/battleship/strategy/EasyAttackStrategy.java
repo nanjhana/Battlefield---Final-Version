@@ -43,7 +43,6 @@ public class EasyAttackStrategy implements AttackStrategy {
 
     @Override
     public void onAttackOutcome(Coordinate target, AttackOutcome outcome) {
-        // Easy AI does not adapt based on previous outcomes.
     }
 
     @Override

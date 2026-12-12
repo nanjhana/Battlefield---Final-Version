@@ -7,6 +7,7 @@ import com.battleship.model.Coordinate;
 import com.battleship.model.Orientation;
 import com.battleship.model.Ship;
 import com.battleship.model.ShipType;
+import com.battleship.network.NetworkMessage;
 import com.battleship.util.ThemeConstants;
 
 import javax.swing.BorderFactory;
@@ -51,6 +52,7 @@ public class PlacementPanel extends JPanel {
     public PlacementPanel(Game game, NavigableFrame navigator) {
         this.game = game;
         this.navigator = navigator;
+        this.statusLabel = new JLabel("Select a ship and click your grid to deploy.", SwingConstants.CENTER);
 
         setLayout(new BorderLayout(16, 16));
         setBackground(ThemeConstants.DARK_NAVY_BG);
@@ -205,7 +207,32 @@ public class PlacementPanel extends JPanel {
         startBattleButton.setPreferredSize(new Dimension(280, 48));
         startBattleButton.setFont(new Font("SansSerif", Font.BOLD, 16));
         startBattleButton.setAlignmentX(Component.LEFT_ALIGNMENT);
-        startBattleButton.addActionListener(e -> handleStartBattle());
+        startBattleButton.addActionListener(e -> {
+            if (!game.isPlayerFleetReady()) {
+                statusLabel.setText("Deploy all 5 ships before starting battle!");
+                statusLabel.setForeground(ThemeConstants.WARNING_AMBER);
+                return;
+            }
+
+            if (game.isOnlineMode()) {
+                startBattleButton.setEnabled(false);
+                startBattleButton.setText("WAITING FOR OPPONENT...");
+                statusLabel.setText("Fleet locked! Waiting for opponent to finish deployment...");
+                statusLabel.setForeground(ThemeConstants.CYAN_HIGHLIGHT);
+
+                game.markLocalFleetReady();
+                ((BattleshipFrame) navigator).sendNetworkMessage(
+                        new NetworkMessage(NetworkMessage.Type.FLEET_READY)
+                );
+
+                if (game.areBothFleetsReady()) {
+                    game.startOnlineBattle();
+                    navigator.showGameScreen();
+                }
+            } else {
+                handleStartBattle();
+            }
+        });
         sidebar.add(startBattleButton);
 
         GridBagConstraints sideGbc = new GridBagConstraints();
@@ -219,7 +246,6 @@ public class PlacementPanel extends JPanel {
         add(centerArea, BorderLayout.CENTER);
 
         // Bottom Status Banner
-        statusLabel = new JLabel("Select a ship and click your grid to deploy.", SwingConstants.CENTER);
         statusLabel.setFont(ThemeConstants.BODY_BOLD_FONT);
         statusLabel.setForeground(ThemeConstants.WHITE_TEXT);
         statusLabel.setOpaque(true);
@@ -238,6 +264,7 @@ public class PlacementPanel extends JPanel {
         selectedShipType = ShipType.CARRIER;
         currentOrientation = Orientation.HORIZONTAL;
         lastHoveredCoord = null;
+        startBattleButton.setText("START BATTLE");
         gridPanel.clearPreview();
         refreshUI();
     }
@@ -373,7 +400,8 @@ public class PlacementPanel extends JPanel {
         }
 
         boolean ready = game.isPlayerFleetReady();
-        startBattleButton.setEnabled(ready);
+        boolean waiting = "WAITING FOR OPPONENT...".equals(startBattleButton.getText());
+        startBattleButton.setEnabled(ready && !waiting);
         gridPanel.repaint();
     }
 }

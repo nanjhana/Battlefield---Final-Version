@@ -15,6 +15,8 @@
 
 # Maven build directory
 target/
+# jpackage Windows .exe output
+dist/
 pom.xml.tag
 pom.xml.releaseBackup
 pom.xml.versionsBackup

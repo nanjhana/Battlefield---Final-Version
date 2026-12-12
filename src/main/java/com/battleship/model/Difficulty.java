@@ -1,7 +1,7 @@
 package com.battleship.model;
 
 /**
- * Supported AI difficulty levels.
+ * Supported difficulty levels.
  */
 public enum Difficulty {
     EASY("Easy", "Random naval strikes across open waters"),

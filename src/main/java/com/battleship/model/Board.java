@@ -30,6 +30,19 @@ public class Board {
         }
     }
 
+    public void recordRemoteAttackOutcome(Coordinate target, AttackResult result, ShipType sunkShipType) {
+    Cell cell = getCell(target); // or grid[target.getRow()][target.getCol()]
+    if (result == AttackResult.MISS) {
+        cell.setState(CellState.MISS);
+    } else {
+        // Both HIT and SUNK mark the cell as HIT
+        cell.setState(CellState.HIT);
+        if (result == AttackResult.SUNK && sunkShipType != null) {
+            fleet.getShip(sunkShipType).markAsSunk();
+            }
+        }
+    }
+
     public Cell getCell(int row, int col) {
         if (!Coordinate.isValid(row, col)) {
             throw new IllegalArgumentException("Invalid cell position: (" + row + ", " + col + ")");

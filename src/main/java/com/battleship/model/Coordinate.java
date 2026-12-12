@@ -1,13 +1,14 @@
 package com.battleship.model;
 
+import java.io.Serializable;
 import java.util.Objects;
 
 /**
  * Immutable representation of a 0-indexed coordinate on a 10x10 naval grid.
  */
-public final class Coordinate {
+public final class Coordinate implements Serializable {
 
-    public static final int GRID_SIZE = 10;
+    private static final long serialVersionUID = 1L;public static final int GRID_SIZE = 10;
 
     private final int row;
     private final int col;
